@@ -1,0 +1,13 @@
+.env
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+postgres_data/
+n8n_data/
+frontend/node_modules/
+frontend/.next/
+.vscode/
+.idea/
+.DS_Store
