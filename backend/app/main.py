@@ -1,11 +1,12 @@
 from contextlib import asynccontextmanager
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
-from app.db.models import Customer, Incident, Order
+from app.db.models import Customer, Incident, Order, PolicyDocument
 from app.db.seed import seed_initial_data
 from app.db.session import AsyncSessionLocal, get_db, init_db
+from app.services.rag import search_policies, seed_policies
 
 
 @asynccontextmanager
@@ -13,6 +14,7 @@ async def lifespan(app: FastAPI):
     await init_db()
     async with AsyncSessionLocal() as session:
         await seed_initial_data(session)
+        await seed_policies(session)
     yield
 
 
@@ -28,6 +30,7 @@ app = FastAPI(
 async def health_check(db: AsyncSession = Depends(get_db)):
     customers_count = await db.scalar(select(func.count(Customer.id)))
     orders_count = await db.scalar(select(func.count(Order.id)))
+    policies_count = await db.scalar(select(func.count(PolicyDocument.id)))
     incidents_count = await db.scalar(select(func.count(Incident.id)))
 
     return {
@@ -38,6 +41,17 @@ async def health_check(db: AsyncSession = Depends(get_db)):
         "stats": {
             "customers": customers_count,
             "orders": orders_count,
+            "policies": policies_count,
             "incidents": incidents_count,
         },
     }
+
+
+@app.get("/policies/search", tags=["RAG"])
+async def query_policies(
+    q: str = Query(..., description="Consulta en lenguaje natural sobre normas de negocio"),
+    limit: int = Query(2, ge=1, le=4),
+    db: AsyncSession = Depends(get_db),
+):
+    results = await search_policies(db, query=q, limit=limit)
+    return {"query": q, "results": results}
