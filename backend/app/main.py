@@ -1,7 +1,9 @@
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Query
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.api.incidents import router as incidents_router
 from app.core.config import settings
 from app.db.models import Customer, Incident, Order, PolicyDocument
 from app.db.seed import seed_initial_data
@@ -24,6 +26,16 @@ app = FastAPI(
     description="Plataforma de automatización empresarial con agentes IA, MCP y gobernanza Human-in-the-Loop.",
     lifespan=lifespan,
 )
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(incidents_router)
 
 
 @app.get("/health", tags=["Sistema"])
