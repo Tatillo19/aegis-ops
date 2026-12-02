@@ -1,5 +1,7 @@
 from decimal import Decimal
+
 from sqlalchemy import select
+
 from app.db.models import Customer, Order, OrderStatus
 from app.db.session import AsyncSessionLocal
 from app.services.rag import search_policies

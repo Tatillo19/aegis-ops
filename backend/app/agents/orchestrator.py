@@ -1,8 +1,10 @@
 import json
 import time
 from decimal import Decimal
+
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.agents.governance import evaluate_governance
 from app.core.config import settings
 from app.db.models import AgentAuditLog, Incident, IncidentStatus
@@ -32,8 +34,7 @@ def _extract_json(raw_text: str) -> dict:
     cleaned = raw_text.strip()
     if cleaned.startswith("```"):
         cleaned = cleaned.split("\n", 1)[-1]
-        if cleaned.endswith("```"):
-            cleaned = cleaned[:-3]
+        cleaned = cleaned.removesuffix("```")
     return json.loads(cleaned.strip())
 
 

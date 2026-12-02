@@ -1,10 +1,12 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
+
 from fastapi import Depends, FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.api.incidents import router as incidents_router
 from app.core.config import settings
 from app.db.models import Customer, Incident, Order, PolicyDocument

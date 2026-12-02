@@ -1,4 +1,5 @@
 from mcp.server.mcpserver import MCPServer
+
 from app.mcp_server import tools
 
 mcp = MCPServer("AegisOps-MCP-Server")
