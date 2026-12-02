@@ -62,7 +62,7 @@ async def get_erp_snapshot(db: AsyncSession = Depends(get_db)):
                 "customer_email": customer_map.get(o.customer_id, {}).get("email", ""),
                 "order_number": o.order_number,
                 "status": o.status.value if hasattr(o.status, "value") else str(o.status),
-                "total_amount_eur": float(o.total_amount_eur),
+                "total_amount": float(o.total_amount),
                 "items_summary": o.items_summary,
                 "shipping_address": o.shipping_address,
             }
