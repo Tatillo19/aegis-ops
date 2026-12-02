@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agents.orchestrator import process_incident
+from app.core.security import portal_rate_limiter, require_roles
 from app.db.models import (
     AgentAuditLog,
     Customer,
@@ -12,6 +13,8 @@ from app.db.models import (
     Order,
     OrderStatus,
     PolicyDocument,
+    User,
+    UserRole,
 )
 from app.db.session import get_db
 from app.services import rag
@@ -33,7 +36,6 @@ class PortalTicketRequest(BaseModel):
 
 @router.get("/erp")
 async def get_erp_snapshot(db: AsyncSession = Depends(get_db)):
-    """Devuelve el estado actual de clientes y pedidos para la vista ERP y el Portal."""
     customers_res = await db.execute(select(Customer).order_by(Customer.id))
     orders_res = await db.execute(select(Order).order_by(Order.id))
 
@@ -70,8 +72,10 @@ async def get_erp_snapshot(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/reset-demo")
-async def reset_demo_orders(db: AsyncSession = Depends(get_db)):
-    """Restaura el estado original de los pedidos de demostración para repetir pruebas."""
+async def reset_demo_orders(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+):
     orders_res = await db.execute(select(Order))
     for order in orders_res.scalars().all():
         if order.order_number in ("ORD-2026-1001", "ORD-2026-2005"):
@@ -85,7 +89,6 @@ async def reset_demo_orders(db: AsyncSession = Depends(get_db)):
 
 @router.get("/policies")
 async def list_policies(db: AsyncSession = Depends(get_db)):
-    """Lista todas las políticas almacenadas en pgvector."""
     res = await db.execute(select(PolicyDocument).order_by(PolicyDocument.id))
     policies = res.scalars().all()
     return [
@@ -100,8 +103,11 @@ async def list_policies(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/policies")
-async def create_policy(payload: PolicyCreateRequest, db: AsyncSession = Depends(get_db)):
-    """Crea una nueva política corporativa e indexa su vector semántico en pgvector."""
+async def create_policy(
+    payload: PolicyCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+):
     embed_fn = getattr(rag, "_get_embedding", None) or getattr(rag, "_fallback_embedding", None)
     text_to_embed = f"{payload.title}. {payload.content}"
     vector = await embed_fn(text_to_embed) if embed_fn else [0.0] * 768
@@ -125,7 +131,6 @@ async def create_policy(payload: PolicyCreateRequest, db: AsyncSession = Depends
 
 @router.get("/metrics")
 async def get_finops_metrics(db: AsyncSession = Depends(get_db)):
-    """Calcula indicadores operativos y de observabilidad FinOps."""
     inc_res = await db.execute(select(Incident))
     logs_res = await db.execute(select(AgentAuditLog))
 
@@ -167,9 +172,8 @@ async def get_finops_metrics(db: AsyncSession = Depends(get_db)):
     }
 
 
-@router.post("/portal-ticket")
+@router.post("/portal-ticket", dependencies=[Depends(portal_rate_limiter)])
 async def submit_portal_ticket(payload: PortalTicketRequest, db: AsyncSession = Depends(get_db)):
-    """Canal público del Portal de Cliente para abrir reclamaciones sobre pedidos."""
     incident = Incident(
         source="CUSTOMER_PORTAL",
         customer_email=str(payload.customer_email),

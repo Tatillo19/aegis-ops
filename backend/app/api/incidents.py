@@ -6,7 +6,8 @@ from sqlalchemy.orm import selectinload
 
 from app.agents.orchestrator import execute_mcp_write_tool, process_incident
 from app.core.config import settings
-from app.db.models import AgentAuditLog, Incident, IncidentStatus
+from app.core.security import require_roles
+from app.db.models import AgentAuditLog, Incident, IncidentStatus, User, UserRole
 from app.db.session import get_db
 
 router = APIRouter(prefix="/incidents", tags=["Incidencias y Gobernanza"])
@@ -20,13 +21,14 @@ class IncidentIngestRequest(BaseModel):
 
 
 class HumanDecisionRequest(BaseModel):
-    reviewer: str = "Supervisor Operaciones"
-    notes: str = ""
+    reviewer: str | None = None
+    notes: str | None = None
 
 
-def verify_webhook_secret(x_webhook_secret: str | None = Header(default=None)):
-    expected = getattr(settings, "INTERNAL_WEBHOOK_SECRET", "")
-    if expected and x_webhook_secret != expected:
+async def verify_webhook_secret(
+    x_webhook_secret: str | None = Header(default=None, alias="X-Webhook-Secret"),
+) -> None:
+    if settings.INTERNAL_WEBHOOK_SECRET and x_webhook_secret != settings.INTERNAL_WEBHOOK_SECRET:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Cabecera X-Webhook-Secret inválida o ausente.",
@@ -37,7 +39,7 @@ def verify_webhook_secret(x_webhook_secret: str | None = Header(default=None)):
 async def ingest_incident(payload: IncidentIngestRequest, db: AsyncSession = Depends(get_db)):
     incident = Incident(
         source=payload.source,
-        customer_email=payload.customer_email.lower(),
+        customer_email=str(payload.customer_email),
         subject=payload.subject,
         raw_message=payload.raw_message,
         status=IncidentStatus.RECEIVED,
@@ -63,30 +65,27 @@ async def list_incidents(db: AsyncSession = Depends(get_db)):
     incidents = result.scalars().all()
     return [
         {
-            "id": inc.id,
-            "customer_email": inc.customer_email,
-            "subject": inc.subject,
-            "status": inc.status.value,
-            "risk_level": inc.risk_level.value if inc.risk_level else None,
-            "proposed_action": inc.proposed_action,
-            "created_at": inc.created_at,
+            "id": i.id,
+            "source": i.source,
+            "customer_email": i.customer_email,
+            "subject": i.subject,
+            "status": i.status.value,
+            "risk_level": i.risk_level.value if i.risk_level else None,
+            "created_at": i.created_at.isoformat() if i.created_at else None,
         }
-        for inc in incidents
+        for i in incidents
     ]
 
 
 @router.get("/{incident_id}")
 async def get_incident_detail(incident_id: int, db: AsyncSession = Depends(get_db)):
-    stmt = (
-        select(Incident)
-        .where(Incident.id == incident_id)
-        .options(selectinload(Incident.audit_logs))
-    )
-    incident = (await db.execute(stmt)).scalar_one_or_none()
+    stmt = select(Incident).where(Incident.id == incident_id).options(selectinload(Incident.audit_logs))
+    result = await db.execute(stmt)
+    incident = result.scalar_one_or_none()
     if not incident:
-        raise HTTPException(status_code=404, detail="Incidencia no encontrada")
+        raise HTTPException(status_code=404, detail="Incidencia no encontrada.")
 
-    logs = sorted(incident.audit_logs, key=lambda x: x.step_number)
+    ordered_logs = sorted(incident.audit_logs, key=lambda l: l.step_number)
     return {
         "id": incident.id,
         "source": incident.source,
@@ -99,20 +98,21 @@ async def get_incident_detail(incident_id: int, db: AsyncSession = Depends(get_d
         "agent_reasoning": incident.agent_reasoning,
         "human_reviewer": incident.human_reviewer,
         "resolution_notes": incident.resolution_notes,
+        "created_at": incident.created_at.isoformat() if incident.created_at else None,
         "audit_logs": [
             {
                 "step": l.step_number,
                 "node": l.node_name,
+                "tool": l.tool_used,
                 "model": l.model_used,
-                "tool": l.tool_called,
-                "input": l.tool_input,
-                "output": l.tool_output,
+                "input": l.input_payload,
+                "output": l.output_payload,
                 "tokens_in": l.tokens_input,
                 "tokens_out": l.tokens_output,
-                "cost_usd": float(l.estimated_cost_usd),
+                "cost_usd": float(l.estimated_cost_usd) if l.estimated_cost_usd is not None else 0.0,
                 "latency_ms": l.latency_ms,
             }
-            for l in logs
+            for l in ordered_logs
         ],
     }
 
@@ -122,29 +122,33 @@ async def approve_incident(
     incident_id: int,
     decision: HumanDecisionRequest,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.SUPERVISOR)),
 ):
     incident = await db.get(Incident, incident_id)
     if not incident:
-        raise HTTPException(status_code=404, detail="Incidencia no encontrada")
+        raise HTTPException(status_code=404, detail="Incidencia no encontrada.")
     if incident.status != IncidentStatus.AWAITING_APPROVAL:
-        raise HTTPException(status_code=400, detail=f"La incidencia está en estado {incident.status.value}")
+        raise HTTPException(status_code=400, detail="La incidencia no está pendiente de aprobación.")
 
-    exec_result = await execute_mcp_write_tool(incident.proposed_action or {})
+    exec_result = await execute_mcp_write_tool(db, incident)
+    reviewer_identity = f"{current_user.full_name} ({current_user.role.value})"
+
+    incident.status = IncidentStatus.APPROVED_EXECUTED
+    incident.human_reviewer = reviewer_identity
+    incident.resolution_notes = decision.notes or f"Aprobado por {reviewer_identity}. {exec_result}"
+
     db.add(
         AgentAuditLog(
             incident_id=incident.id,
             step_number=99,
-            node_name="human_approved_execution",
-            tool_called=(incident.proposed_action or {}).get("tool"),
-            tool_input=(incident.proposed_action or {}).get("parameters"),
-            tool_output=exec_result,
+            node_name="human_approval",
+            input_payload={"reviewer": reviewer_identity, "notes": decision.notes},
+            output_payload={"execution_result": exec_result},
+            latency_ms=0,
         )
     )
-    incident.status = IncidentStatus.APPROVED_EXECUTED
-    incident.human_reviewer = decision.reviewer
-    incident.resolution_notes = f"{decision.notes} | Resultado MCP: {exec_result}".strip(" |")
     await db.commit()
-    return {"incident_id": incident.id, "status": incident.status.value, "execution": exec_result}
+    return {"incident_id": incident.id, "status": incident.status.value, "result": exec_result}
 
 
 @router.post("/{incident_id}/reject")
@@ -152,15 +156,28 @@ async def reject_incident(
     incident_id: int,
     decision: HumanDecisionRequest,
     db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(require_roles(UserRole.ADMIN, UserRole.SUPERVISOR)),
 ):
     incident = await db.get(Incident, incident_id)
     if not incident:
-        raise HTTPException(status_code=404, detail="Incidencia no encontrada")
+        raise HTTPException(status_code=404, detail="Incidencia no encontrada.")
     if incident.status != IncidentStatus.AWAITING_APPROVAL:
-        raise HTTPException(status_code=400, detail=f"La incidencia está en estado {incident.status.value}")
+        raise HTTPException(status_code=400, detail="La incidencia no está pendiente de aprobación.")
 
+    reviewer_identity = f"{current_user.full_name} ({current_user.role.value})"
     incident.status = IncidentStatus.REJECTED
-    incident.human_reviewer = decision.reviewer
-    incident.resolution_notes = decision.notes or "Rechazado manualmente por el supervisor."
+    incident.human_reviewer = reviewer_identity
+    incident.resolution_notes = decision.notes or f"Rechazado manualmente por {reviewer_identity}."
+
+    db.add(
+        AgentAuditLog(
+            incident_id=incident.id,
+            step_number=99,
+            node_name="human_rejection",
+            input_payload={"reviewer": reviewer_identity, "notes": decision.notes},
+            output_payload={"rejected": True},
+            latency_ms=0,
+        )
+    )
     await db.commit()
     return {"incident_id": incident.id, "status": incident.status.value}
