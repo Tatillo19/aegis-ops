@@ -9,6 +9,7 @@ from app.agents.governance import evaluate_governance
 from app.core.config import settings
 from app.db.models import AgentAuditLog, Incident, IncidentStatus
 from app.mcp_server import tools
+from app.services.alerts import dispatch_security_alert
 
 SYSTEM_PROMPT = """Eres el agente autónomo de operaciones de AegisOps.
 Analiza la incidencia del cliente junto con su perfil, historial de pedidos y políticas internas recuperadas por RAG.
@@ -287,6 +288,8 @@ async def process_incident(db: AsyncSession, incident: Incident) -> Incident:
 
     await db.commit()
     await db.refresh(incident)
+    if incident.risk_level == RiskLevel.HIGH:
+        await dispatch_security_alert(incident)
     return incident
 
 

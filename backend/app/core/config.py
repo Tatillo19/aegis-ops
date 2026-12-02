@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     VERSION: str = "2.5.0"
     DATABASE_URL: str
     INTERNAL_WEBHOOK_SECRET: str = ""
+    ALERT_WEBHOOK_URL: str = ""
     GEMINI_API_KEY: str = ""
     GROQ_API_KEY: str = ""
     JWT_SECRET_KEY: str = "aegisops-enterprise-jwt-secret-2026"

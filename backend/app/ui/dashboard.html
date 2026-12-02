@@ -296,9 +296,14 @@
 
       <!-- PESTAÑA 4: ANALÍTICA Y FINOPS -->
       <section id="tab-finops" class="hidden space-y-6">
-        <div>
-          <h1 class="text-lg font-semibold tracking-tight text-slate-900">Analítica Operativa y Observabilidad FinOps</h1>
-          <p class="text-xs text-slate-500">Métricas acumuladas de eficiencia de automatización, latencia de inferencia y gasto en tokens.</p>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight text-slate-900">Anal?tica Operativa y Observabilidad FinOps</h1>
+            <p class="text-xs text-slate-500">M?tricas de eficiencia, ahorro por automatizaci?n, riesgo y exportaci?n forense.</p>
+          </div>
+          <button onclick="downloadAuditCsv()" class="text-xs font-medium px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+            Exportar Auditor?a CSV (ADMIN / AUDITOR)
+          </button>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="finops-kpis"></div>
@@ -768,17 +773,35 @@
       await refreshAll();
     }
 
+    async function downloadAuditCsv() {
+      if (!localStorage.getItem("aegis_jwt")) { openAuthModal(); return; }
+      const res = await fetch("/operations/audit-export", { headers: getAuthHeaders() });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.detail || "Solo ADMIN o AUDITOR pueden exportar la auditor?a.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "aegisops_audit_report.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
     function renderFinops(m) {
+      const rb = m.risk_breakdown || { LOW: 0, MEDIUM: 0, HIGH: 0 };
       document.getElementById("finops-kpis").innerHTML = `
         <div class="bg-white border border-line rounded-lg p-4">
-          <p class="text-[11px] font-medium text-slate-500">Tasa de Automatización</p>
+          <p class="text-[11px] font-medium text-slate-500">Tasa de Automatizaci?n</p>
           <p class="text-2xl font-semibold text-slate-900 mt-1 tabular">${m.automation_rate_pct}%</p>
-          <p class="text-[11px] text-slate-400 mt-1">${m.auto_executed} de ${m.total_incidents} tickets sin intervención</p>
+          <p class="text-[11px] text-emerald-700 mt-1 font-medium">Ahorro est.: ${(m.estimated_savings_eur || 0).toFixed(2)} EUR</p>
         </div>
         <div class="bg-white border border-line rounded-lg p-4">
-          <p class="text-[11px] font-medium text-slate-500">Latencia Media Inferencia</p>
-          <p class="text-2xl font-semibold text-slate-900 mt-1 tabular">${m.avg_llm_latency_ms} ms</p>
-          <p class="text-[11px] text-slate-400 mt-1">Tiempo medio de razonamiento LLM</p>
+          <p class="text-[11px] font-medium text-slate-500">Distribuci?n de Riesgo</p>
+          <p class="text-sm font-mono font-semibold text-slate-900 mt-2 tabular">LOW:${rb.LOW || 0} ? MED:${rb.MEDIUM || 0} ? HIGH:${rb.HIGH || 0}</p>
+          <p class="text-[11px] text-slate-400 mt-1.5">Clasificaci?n del cortafuegos</p>
         </div>
         <div class="bg-white border border-line rounded-lg p-4">
           <p class="text-[11px] font-medium text-slate-500">Volumen de Tokens</p>
@@ -786,9 +809,9 @@
           <p class="text-[11px] text-slate-400 mt-1">${m.total_tokens_in} entrada / ${m.total_tokens_out} salida</p>
         </div>
         <div class="bg-white border border-line rounded-lg p-4">
-          <p class="text-[11px] font-medium text-slate-500">Gasto Acumulado IA</p>
+          <p class="text-[11px] font-medium text-slate-500">Gasto IA ? Latencia</p>
           <p class="text-2xl font-semibold text-slate-900 mt-1 tabular">$${m.total_cost_usd.toFixed(5)}</p>
-          <p class="text-[11px] text-slate-400 mt-1">Coste auditado en USD</p>
+          <p class="text-[11px] text-slate-400 mt-1">Media inferencia: ${m.avg_llm_latency_ms} ms</p>
         </div>
       `;
 

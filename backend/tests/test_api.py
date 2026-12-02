@@ -95,3 +95,32 @@ async def test_admin_can_reindex_rag_policies():
         body = reindex_res.json()
         assert body["reindexed_count"] >= 4
         assert "embedding_engine" in body
+
+
+@pytest.mark.asyncio
+async def test_finops_metrics_and_auditor_csv_export():
+    """Verifica KPIs FinOps ampliados y exportaci?n CSV para el rol AUDITOR."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        met_res = await client.get("/operations/metrics")
+        assert met_res.status_code == 200
+        met = met_res.json()
+        assert "estimated_savings_eur" in met
+        assert "risk_breakdown" in met
+
+        unauth_csv = await client.get("/operations/audit-export")
+        assert unauth_csv.status_code == 401
+
+        login_res = await client.post(
+            "/auth/login",
+            json={"email": "auditor@aegisops.io", "password": "Audit1234!"},
+        )
+        token = login_res.json()["access_token"]
+
+        csv_res = await client.get(
+            "/operations/audit-export",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert csv_res.status_code == 200
+        assert "text/csv" in csv_res.headers["content-type"]
+        assert "incident_id,created_at,source,customer_email" in csv_res.text

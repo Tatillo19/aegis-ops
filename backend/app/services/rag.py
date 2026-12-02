@@ -1,4 +1,5 @@
 import hashlib
+import logging
 import math
 
 import httpx
@@ -6,6 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+
+logger = logging.getLogger(__name__)
 from app.db.models import PolicyDocument
 
 EMBEDDING_DIM = 768
@@ -95,8 +98,8 @@ async def embed_text(text: str) -> tuple[list[float], str]:
             values = data.get("embedding", {}).get("values", [])
             if len(values) == EMBEDDING_DIM:
                 return values, "gemini-embedding-001"
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Gemini embedding no disponible, usando respaldo local: %s", exc)
 
     return _fallback_embedding(text), "local-deterministic-768d"
 

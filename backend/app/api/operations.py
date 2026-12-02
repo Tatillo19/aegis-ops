@@ -1,4 +1,8 @@
+import csv
+import io
+
 from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -153,6 +157,13 @@ async def get_finops_metrics(db: AsyncSession = Depends(get_db)):
     rejected = sum(1 for i in incidents if i.status == IncidentStatus.REJECTED)
 
     automation_rate = round((auto_executed / total_incidents) * 100, 1) if total_incidents else 0.0
+    estimated_savings_eur = round(auto_executed * 4.50, 2)
+
+    risk_breakdown = {"LOW": 0, "MEDIUM": 0, "HIGH": 0}
+    for i in incidents:
+        if i.risk_level:
+            key = i.risk_level.value
+            risk_breakdown[key] = risk_breakdown.get(key, 0) + 1
 
     total_tokens_in = sum(l.tokens_input or 0 for l in logs)
     total_tokens_out = sum(l.tokens_output or 0 for l in logs)
@@ -173,12 +184,60 @@ async def get_finops_metrics(db: AsyncSession = Depends(get_db)):
         "awaiting_approval": awaiting,
         "rejected": rejected,
         "automation_rate_pct": automation_rate,
+        "estimated_savings_eur": estimated_savings_eur,
+        "risk_breakdown": risk_breakdown,
         "total_tokens_in": total_tokens_in,
         "total_tokens_out": total_tokens_out,
         "total_cost_usd": round(total_cost_usd, 6),
         "avg_llm_latency_ms": avg_llm_latency,
         "models_breakdown": models_breakdown,
     }
+
+
+@router.get("/audit-export")
+async def export_audit_csv(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN, UserRole.AUDITOR)),
+):
+    inc_res = await db.execute(select(Incident).order_by(Incident.id.asc()))
+    incidents = inc_res.scalars().all()
+
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "incident_id",
+            "created_at",
+            "source",
+            "customer_email",
+            "subject",
+            "status",
+            "risk_level",
+            "human_reviewer",
+            "resolution_notes",
+        ]
+    )
+    for inc in incidents:
+        writer.writerow(
+            [
+                inc.id,
+                inc.created_at.isoformat() if inc.created_at else "",
+                inc.source,
+                inc.customer_email,
+                inc.subject,
+                inc.status.value,
+                inc.risk_level.value if inc.risk_level else "",
+                inc.human_reviewer or "",
+                inc.resolution_notes or "",
+            ]
+        )
+
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": 'attachment; filename="aegisops_audit_report.csv"'},
+    )
 
 
 @router.post("/portal-ticket", dependencies=[Depends(portal_rate_limiter)])
