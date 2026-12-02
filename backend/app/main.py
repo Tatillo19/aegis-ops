@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import Depends, FastAPI, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.incidents import router as incidents_router
@@ -9,6 +11,8 @@ from app.db.models import Customer, Incident, Order, PolicyDocument
 from app.db.seed import seed_initial_data
 from app.db.session import AsyncSessionLocal, get_db, init_db
 from app.services.rag import search_policies, seed_policies
+
+DASHBOARD_PATH = Path(__file__).resolve().parent / "ui" / "dashboard.html"
 
 
 @asynccontextmanager
@@ -36,6 +40,11 @@ app.add_middleware(
 )
 
 app.include_router(incidents_router)
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def serve_dashboard():
+    return HTMLResponse(content=DASHBOARD_PATH.read_text(encoding="utf-8"))
 
 
 @app.get("/health", tags=["Sistema"])

@@ -1,0 +1,64 @@
+{
+  "name": "AegisOps - Ingesta y Gobernanza de Incidencias",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "aegis-ticket",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "name": "Webhook Entrada Ticket",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/incidents/ingest",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Webhook-Secret",
+              "value": "e0b75051c32154c484b29378835430ea98cfe25b629fc4f5511d4145a92ef108"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ customer_email: $json.body.customer_email, subject: $json.body.subject, raw_message: $json.body.raw_message, source: 'N8N_WEBHOOK' }) }}",
+        "options": {}
+      },
+      "name": "Agente IA FastAPI + MCP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "value2": "AWAITING_APPROVAL"
+            }
+          ]
+        }
+      },
+      "name": "¿Requiere Aprobación Humana?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [760, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Entrada Ticket": {
+      "main": [[{ "node": "Agente IA FastAPI + MCP", "type": "main", "index": 0 }]]
+    },
+    "Agente IA FastAPI + MCP": {
+      "main": [[{ "node": "¿Requiere Aprobación Humana?", "type": "main", "index": 0 }]]
+    }
+  }
+}
