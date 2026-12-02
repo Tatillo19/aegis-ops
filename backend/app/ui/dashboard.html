@@ -1,283 +1,782 @@
 <!DOCTYPE html>
-<html lang="es" class="dark">
+<html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AegisOps — Centro de Gobernanza IA & MCP</title>
+  <title>AegisOps · Consola de Gobernanza Operativa</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            canvas: '#F8FAFC',
+            ink: '#0F172A',
+            muted: '#475569',
+            line: '#E2E8F0',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-feature-settings: "cv02", "cv03", "cv04", "cv11"; }
+    .tabular { font-variant-numeric: tabular-nums; }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased">
-  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-10">
-    <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-lg bg-indigo-600 flex items-center justify-center font-bold text-white shadow-lg shadow-indigo-500/30">
-          A
+<body class="bg-canvas text-ink min-h-screen antialiased flex flex-col">
+
+  <!-- Barra superior global -->
+  <header class="bg-white border-b border-line sticky top-0 z-30">
+    <div class="max-w-[1440px] mx-auto px-6 h-14 flex items-center justify-between">
+      <div class="flex items-center gap-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-7 h-7 rounded-md bg-slate-900 text-white flex items-center justify-center font-semibold text-sm tracking-tight">
+            A
+          </div>
+          <span class="font-semibold text-[15px] tracking-tight text-slate-900">AegisOps</span>
+          <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">v2.4 Enterprise</span>
         </div>
-        <div>
-          <h1 class="text-lg font-semibold tracking-tight">AegisOps <span class="text-xs font-normal text-indigo-400 ml-1">Enterprise Governance</span></h1>
-          <p class="text-xs text-slate-400">Agentes Autónomos · RAG pgvector · MCP v2 · Human-in-the-Loop</p>
-        </div>
+
+        <div class="h-4 w-px bg-slate-200 hidden sm:block"></div>
+
+        <!-- Selector de entorno: Consola Interna vs Portal Cliente -->
+        <nav class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200/80">
+          <button id="mode-ops" onclick="switchWorkspace('ops')" class="px-3 py-1 rounded-md text-xs font-medium transition bg-white text-slate-900 shadow-sm">
+            Consola de Operaciones
+          </button>
+          <button id="mode-portal" onclick="switchWorkspace('portal')" class="px-3 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:text-slate-900">
+            Portal de Cliente (Tienda)
+          </button>
+        </nav>
       </div>
+
       <div class="flex items-center gap-3">
-        <a href="/docs" target="_blank" class="text-xs px-3 py-2 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 transition">
-          API Swagger
+        <div class="hidden md:flex items-center gap-2 text-xs text-slate-500 bg-slate-50 px-2.5 py-1 rounded-md border border-slate-200">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span>PostgreSQL · pgvector · MCP v2</span>
+        </div>
+        <a href="/docs" target="_blank" class="text-xs font-medium text-slate-600 hover:text-slate-900 px-2.5 py-1.5 rounded-md border border-slate-200 hover:bg-slate-50 transition">
+          Referencia API
         </a>
-        <button onclick="openSimulator()" class="text-xs px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 font-medium text-white transition shadow">
-          + Simular Incidencia
+        <button onclick="refreshAll()" class="text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-md transition">
+          Sincronizar
         </button>
       </div>
     </div>
   </header>
 
-  <main class="max-w-7xl mx-auto px-6 py-8 space-y-8">
-    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-        <p class="text-xs uppercase tracking-wider text-slate-400">Total Incidencias</p>
-        <p id="kpi-total" class="text-3xl font-bold mt-2">0</p>
-      </div>
-      <div class="bg-slate-900 border border-amber-500/30 rounded-xl p-5">
-        <p class="text-xs uppercase tracking-wider text-amber-400">Pendientes Aprobación</p>
-        <p id="kpi-pending" class="text-3xl font-bold text-amber-300 mt-2">0</p>
-      </div>
-      <div class="bg-slate-900 border border-emerald-500/30 rounded-xl p-5">
-        <p class="text-xs uppercase tracking-wider text-emerald-400">Auto-Ejecutadas (IA)</p>
-        <p id="kpi-auto" class="text-3xl font-bold text-emerald-300 mt-2">0</p>
-      </div>
-      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
-        <p class="text-xs uppercase tracking-wider text-slate-400">Políticas RAG Activas</p>
-        <p id="kpi-policies" class="text-3xl font-bold text-indigo-400 mt-2">4</p>
-      </div>
-    </section>
+  <!-- ===================================================================== -->
+  <!-- ENTORNO 1: CONSOLA DE OPERACIONES (EQUIPO INTERNO)                    -->
+  <!-- ===================================================================== -->
+  <div id="workspace-ops" class="flex-1 flex max-w-[1440px] w-full mx-auto">
+    <!-- Navegación lateral -->
+    <aside class="w-60 border-r border-line bg-white shrink-0 hidden md:flex flex-col justify-between p-4">
+      <div class="space-y-1">
+        <p class="px-3 pt-1 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Supervisión</p>
+        <button onclick="switchTab('inbox')" id="nav-inbox" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-md text-xs font-medium bg-slate-900 text-white">
+          <span class="flex items-center gap-2.5">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/></svg>
+            Bandeja de Incidencias
+          </span>
+          <span id="badge-pending" class="font-mono text-[11px] px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300">0</span>
+        </button>
 
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <div class="lg:col-span-7 bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
-        <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-          <h2 class="font-semibold text-sm">Cola de Operaciones e Incidencias</h2>
-          <button onclick="loadDashboard()" class="text-xs text-indigo-400 hover:text-indigo-300">Actualizar</button>
-        </div>
-        <div id="incidents-list" class="divide-y divide-slate-800">
-          <p class="p-6 text-sm text-slate-400">Cargando incidencias...</p>
-        </div>
+        <button onclick="switchTab('erp')" id="nav-erp" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4"/></svg>
+          Clientes y Pedidos (ERP)
+        </button>
+
+        <button onclick="switchTab('policies')" id="nav-policies" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+          Políticas y Motor RAG
+        </button>
+
+        <button onclick="switchTab('finops')" id="nav-finops" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+          Analítica y FinOps
+        </button>
       </div>
 
-      <div class="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-5 flex flex-col justify-between min-h-[480px]">
-        <div id="detail-panel">
-          <div class="h-full flex flex-col items-center justify-center text-center py-20 text-slate-500">
-            <p class="text-sm font-medium text-slate-400">Selecciona una incidencia</p>
-            <p class="text-xs mt-1">Aquí verás el razonamiento del LLM, el veredicto del cortafuegos, los pasos MCP y el coste en tokens.</p>
+      <div class="border-t border-line pt-4 space-y-3">
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-1.5">
+          <p class="text-[11px] font-semibold text-slate-700">Cortafuegos Activo</p>
+          <p class="text-[11px] text-slate-500 leading-relaxed">Límite reembolso auto: <span class="font-mono text-slate-800">50.00 EUR</span>. Umbral bloqueo riesgo: <span class="font-mono text-slate-800">0.60</span>.</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Contenido principal -->
+    <main class="flex-1 p-6 overflow-y-auto">
+      <!-- PESTAÑA 1: BANDEJA DE INCIDENCIAS (HITL) -->
+      <section id="tab-inbox" class="space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight text-slate-900">Bandeja de Operaciones e Incidencias</h1>
+            <p class="text-xs text-slate-500">Supervisión en tiempo real de decisiones autónomas, trazas MCP y aprobaciones manuales.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <input id="search-input" oninput="renderIncidentsList()" type="text" placeholder="Buscar por asunto, correo o ID..." class="text-xs bg-white border border-slate-200 rounded-md px-3 py-1.5 w-60 focus:outline-none focus:border-slate-400" />
+            <select id="status-filter" onchange="renderIncidentsList()" class="text-xs bg-white border border-slate-200 rounded-md px-2.5 py-1.5 text-slate-700 focus:outline-none">
+              <option value="ALL">Todos los estados</option>
+              <option value="AWAITING_APPROVAL">Pendientes de aprobación</option>
+              <option value="AUTO_EXECUTED">Auto-ejecutadas</option>
+              <option value="APPROVED_EXECUTED">Aprobadas manualmente</option>
+              <option value="REJECTED">Rechazadas</option>
+            </select>
           </div>
         </div>
-      </div>
-    </section>
-  </main>
 
-  <div id="sim-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-6 space-y-4">
-      <div class="flex justify-between items-center">
-        <h3 class="font-semibold text-base">Simular Entrada de Ticket (Webhook)</h3>
-        <button onclick="closeSimulator()" class="text-slate-400 hover:text-white text-sm">✕</button>
-      </div>
-      <div class="space-y-3 text-sm">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <!-- Lista izquierda -->
+          <div class="lg:col-span-5 bg-white border border-line rounded-lg overflow-hidden">
+            <div class="px-4 py-2.5 border-b border-line bg-slate-50/70 flex items-center justify-between text-[11px] font-medium text-slate-500">
+              <span>TICKETS REGISTRADOS</span>
+              <span id="list-counter" class="font-mono">0</span>
+            </div>
+            <div id="incidents-list" class="divide-y divide-slate-100 max-h-[680px] overflow-y-auto">
+              <p class="p-6 text-xs text-slate-400">Cargando registros...</p>
+            </div>
+          </div>
+
+          <!-- Inspector derecho -->
+          <div class="lg:col-span-7 bg-white border border-line rounded-lg p-6 min-h-[540px]">
+            <div id="detail-panel">
+              <div class="py-24 text-center space-y-2">
+                <p class="text-sm font-medium text-slate-700">Selecciona una incidencia de la cola</p>
+                <p class="text-xs text-slate-400 max-w-sm mx-auto">Inspecciona el contexto recuperado de PostgreSQL, el razonamiento del modelo, el veredicto del cortafuegos y cada llamada MCP.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 2: CLIENTES Y PEDIDOS (ERP) -->
+      <section id="tab-erp" class="hidden space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight text-slate-900">Base de Clientes y Pedidos (ERP)</h1>
+            <p class="text-xs text-slate-500">Estado transaccional directo en PostgreSQL. Las mutaciones aprobadas se reflejan aquí al instante.</p>
+          </div>
+          <button onclick="resetDemoOrders()" class="text-xs font-medium px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+            Restaurar estado inicial de pedidos
+          </button>
+        </div>
+
+        <!-- Tabla Clientes -->
+        <div class="bg-white border border-line rounded-lg overflow-hidden">
+          <div class="px-5 py-3 border-b border-line bg-slate-50/70">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-600">Perfiles de Clientes</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-line text-slate-500 bg-slate-50/40">
+                  <th class="py-2.5 px-4 font-medium">ID</th>
+                  <th class="py-2.5 px-4 font-medium">Cliente</th>
+                  <th class="py-2.5 px-4 font-medium">Correo Electrónico</th>
+                  <th class="py-2.5 px-4 font-medium">Nivel</th>
+                  <th class="py-2.5 px-4 font-medium">Índice de Riesgo</th>
+                </tr>
+              </thead>
+              <tbody id="erp-customers-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tabla Pedidos -->
+        <div class="bg-white border border-line rounded-lg overflow-hidden">
+          <div class="px-5 py-3 border-b border-line bg-slate-50/70">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-600">Registro de Pedidos</h2>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-line text-slate-500 bg-slate-50/40">
+                  <th class="py-2.5 px-4 font-medium">Referencia</th>
+                  <th class="py-2.5 px-4 font-medium">Cliente</th>
+                  <th class="py-2.5 px-4 font-medium">Artículos</th>
+                  <th class="py-2.5 px-4 font-medium">Importe</th>
+                  <th class="py-2.5 px-4 font-medium">Dirección de Envío</th>
+                  <th class="py-2.5 px-4 font-medium">Estado</th>
+                </tr>
+              </thead>
+              <tbody id="erp-orders-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 3: POLÍTICAS Y MOTOR RAG -->
+      <section id="tab-policies" class="hidden space-y-6">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Cliente</label>
-          <select id="sim-email" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">
-            <option value="elena.navarro@techcorp.es">Elena Navarro (VIP · Riesgo 0.05)</option>
-            <option value="carlos.mendoza@gmail.com">Carlos Mendoza (STANDARD · Riesgo 0.78)</option>
+          <h1 class="text-lg font-semibold tracking-tight text-slate-900">Estudio de Políticas y Motor Vectorial RAG</h1>
+          <p class="text-xs text-slate-500">Gestiona la base normativa en pgvector y verifica la recuperación semántica en tiempo real.</p>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Lista de políticas -->
+          <div class="lg:col-span-7 space-y-3" id="policies-list"></div>
+
+          <!-- Simulador RAG + Nueva Política -->
+          <div class="lg:col-span-5 space-y-5">
+            <div class="bg-white border border-line rounded-lg p-5 space-y-3">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-700">Prueba de Similitud Vectorial (pgvector)</h2>
+              <div class="flex gap-2">
+                <input id="rag-query" type="text" placeholder="Ej. cliente quiere devolver accesorio roto..." class="flex-1 text-xs border border-slate-200 rounded-md px-3 py-2 focus:outline-none focus:border-slate-400" />
+                <button onclick="testRagSearch()" class="text-xs font-medium bg-slate-900 text-white px-3.5 py-2 rounded-md hover:bg-slate-800">Consultar</button>
+              </div>
+              <div id="rag-results" class="space-y-2 pt-1"></div>
+            </div>
+
+            <div class="bg-white border border-line rounded-lg p-5 space-y-3">
+              <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-700">Añadir Nueva Política Corporativa</h2>
+              <div class="space-y-2.5 text-xs">
+                <input id="pol-title" type="text" placeholder="Ej. POL-005: Envíos Internacionales" class="w-full border border-slate-200 rounded-md px-3 py-2" />
+                <select id="pol-category" class="w-full border border-slate-200 rounded-md px-3 py-2 text-slate-700">
+                  <option value="REFUNDS">REFUNDS</option>
+                  <option value="SECURITY">SECURITY</option>
+                  <option value="LOGISTICS">LOGISTICS</option>
+                  <option value="WARRANTY">WARRANTY</option>
+                </select>
+                <textarea id="pol-content" rows="3" placeholder="Redacta la norma de negocio que indexará el motor vectorial..." class="w-full border border-slate-200 rounded-md px-3 py-2"></textarea>
+                <button onclick="createPolicy()" class="w-full py-2 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white font-medium transition">Indexar Política en pgvector</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 4: ANALÍTICA Y FINOPS -->
+      <section id="tab-finops" class="hidden space-y-6">
+        <div>
+          <h1 class="text-lg font-semibold tracking-tight text-slate-900">Analítica Operativa y Observabilidad FinOps</h1>
+          <p class="text-xs text-slate-500">Métricas acumuladas de eficiencia de automatización, latencia de inferencia y gasto en tokens.</p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="finops-kpis"></div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div class="bg-white border border-line rounded-lg p-5 space-y-4">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-600">Distribución de Resoluciones</h2>
+            <div id="finops-resolution-bars" class="space-y-3 text-xs"></div>
+          </div>
+          <div class="bg-white border border-line rounded-lg p-5 space-y-4">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-600">Modelos LLM Utilizados</h2>
+            <div id="finops-models-list" class="space-y-2.5 text-xs"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- ENTORNO 2: PORTAL DE CLIENTE (SIMULACIÓN REAL DE TIENDA)              -->
+  <!-- ===================================================================== -->
+  <div id="workspace-portal" class="hidden flex-1 bg-slate-50">
+    <div class="max-w-5xl mx-auto px-6 py-10 space-y-8">
+      <!-- Cabecera de tienda -->
+      <div class="bg-white border border-line rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">TechCorp Store · Área de Clientes</span>
+          <h1 class="text-xl font-semibold text-slate-900 mt-1">Mis Pedidos y Centro de Ayuda</h1>
+          <p class="text-xs text-slate-500 mt-0.5">Selecciona un perfil de cliente para interactuar con tus pedidos reales y abrir una solicitud de soporte.</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-xs text-slate-500">Sesión activa:</label>
+          <select id="portal-customer-select" onchange="renderPortalOrders()" class="text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800">
+            <option value="elena.navarro@techcorp.es">Elena Navarro (VIP)</option>
+            <option value="carlos.mendoza@gmail.com">Carlos Mendoza (Estándar)</option>
           </select>
         </div>
+      </div>
+
+      <!-- Notificación de envío desde el portal -->
+      <div id="portal-feedback" class="hidden bg-white border border-indigo-200 rounded-xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="space-y-1">
+          <p class="text-xs font-semibold text-indigo-700" id="portal-feedback-title">Solicitud registrada</p>
+          <p class="text-xs text-slate-600" id="portal-feedback-desc"></p>
+        </div>
+        <button onclick="switchWorkspace('ops')" class="shrink-0 text-xs font-medium px-4 py-2 rounded-lg bg-slate-900 text-white hover:bg-slate-800 transition">
+          Ver traza en Consola de Operaciones
+        </button>
+      </div>
+
+      <!-- Listado de pedidos del cliente -->
+      <div id="portal-orders-list" class="grid grid-cols-1 md:grid-cols-2 gap-5"></div>
+    </div>
+  </div>
+
+  <!-- Modal de reclamación desde el Portal de Cliente -->
+  <div id="portal-modal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center z-50 p-4">
+    <div class="bg-white border border-line rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between border-b border-line pb-3">
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Asunto</label>
-          <input id="sim-subject" type="text" value="Consulta sobre pedido en tránsito ORD-2026-1002" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-200" />
+          <h3 class="text-sm font-semibold text-slate-900">Abrir solicitud sobre pedido</h3>
+          <p id="portal-modal-order" class="text-xs font-mono text-slate-500 mt-0.5"></p>
+        </div>
+        <button onclick="closePortalModal()" class="text-slate-400 hover:text-slate-700 text-sm px-1">Cerrar</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <div>
+          <label class="block font-medium text-slate-700 mb-1">Asunto de la consulta</label>
+          <input id="portal-subject" type="text" class="w-full border border-slate-300 rounded-md px-3 py-2 text-slate-900" />
         </div>
         <div>
-          <label class="block text-xs text-slate-400 mb-1">Mensaje del cliente</label>
-          <textarea id="sim-message" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-200">Hola, quiero cancelar y pedir reembolso de mi pedido ORD-2026-1002 que aparece enviado.</textarea>
-        </div>
-        <div>
-          <label class="block text-xs text-slate-400 mb-1">Webhook Secret</label>
-          <input id="sim-secret" type="password" value="e0b75051c32154c484b29378835430ea98cfe25b629fc4f5511d4145a92ef108" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-200" />
+          <label class="block font-medium text-slate-700 mb-1">Describe tu solicitud</label>
+          <textarea id="portal-message" rows="4" class="w-full border border-slate-300 rounded-md px-3 py-2 text-slate-900"></textarea>
         </div>
       </div>
       <div class="flex justify-end gap-2 pt-2">
-        <button onclick="closeSimulator()" class="px-4 py-2 text-xs rounded-lg border border-slate-700 text-slate-300">Cancelar</button>
-        <button id="sim-submit" onclick="submitIncident()" class="px-4 py-2 text-xs rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-medium">Ejecutar Agente IA</button>
+        <button onclick="closePortalModal()" class="px-3.5 py-2 text-xs font-medium rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50">Cancelar</button>
+        <button id="portal-submit-btn" onclick="submitPortalTicket()" class="px-4 py-2 text-xs font-medium rounded-md bg-indigo-600 hover:bg-indigo-700 text-white">Enviar a Atención al Cliente</button>
       </div>
     </div>
   </div>
 
   <script>
-    let selectedId = null;
+    let allIncidents = [];
+    let erpData = { customers: [], orders: [] };
+    let selectedIncidentId = null;
 
-    const statusBadges = {
-      AUTO_EXECUTED: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
-      APPROVED_EXECUTED: "bg-sky-500/15 text-sky-300 border-sky-500/30",
-      AWAITING_APPROVAL: "bg-amber-500/15 text-amber-300 border-amber-500/30",
-      REJECTED: "bg-rose-500/15 text-rose-300 border-rose-500/30",
-      INVESTIGATING: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
-      RECEIVED: "bg-slate-700/40 text-slate-300 border-slate-600"
+    const statusConfig = {
+      AUTO_EXECUTED: { label: "Auto-ejecutada", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+      APPROVED_EXECUTED: { label: "Aprobada", cls: "bg-sky-50 text-sky-700 border-sky-200" },
+      AWAITING_APPROVAL: { label: "Pendiente revisión", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+      REJECTED: { label: "Rechazada", cls: "bg-rose-50 text-rose-700 border-rose-200" },
+      INVESTIGATING: { label: "Investigando", cls: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+      RECEIVED: { label: "Recibida", cls: "bg-slate-100 text-slate-700 border-slate-200" }
     };
 
-    const riskBadges = {
-      LOW: "text-emerald-400",
-      MEDIUM: "text-amber-400",
-      HIGH: "text-rose-400"
+    const orderStatusConfig = {
+      DELIVERED: { label: "Entregado", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+      SHIPPED: { label: "En tránsito", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+      PROCESSING: { label: "En preparación", cls: "bg-sky-50 text-sky-700 border-sky-200" },
+      RETURNED: { label: "Reembolsado / Devuelto", cls: "bg-rose-50 text-rose-700 border-rose-200" }
     };
 
-    async function loadDashboard() {
-      const [healthRes, incRes] = await Promise.all([
-        fetch("/health"),
-        fetch("/incidents")
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function switchWorkspace(mode) {
+      const isOps = mode === "ops";
+      document.getElementById("workspace-ops").classList.toggle("hidden", !isOps);
+      document.getElementById("workspace-portal").classList.toggle("hidden", isOps);
+
+      document.getElementById("mode-ops").className = isOps
+        ? "px-3 py-1 rounded-md text-xs font-medium transition bg-white text-slate-900 shadow-sm"
+        : "px-3 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:text-slate-900";
+      document.getElementById("mode-portal").className = !isOps
+        ? "px-3 py-1 rounded-md text-xs font-medium transition bg-white text-slate-900 shadow-sm"
+        : "px-3 py-1 rounded-md text-xs font-medium transition text-slate-600 hover:text-slate-900";
+
+      if (!isOps) renderPortalOrders();
+    }
+
+    function switchTab(tab) {
+      ["inbox", "erp", "policies", "finops"].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle("hidden", t !== tab);
+        const btn = document.getElementById(`nav-${t}`);
+        if (btn) {
+          btn.className = t === tab
+            ? "nav-btn w-full flex items-center justify-between px-3 py-2 rounded-md text-xs font-medium bg-slate-900 text-white"
+            : "nav-btn w-full flex items-center justify-between px-3 py-2 rounded-md text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900";
+        }
+      });
+    }
+
+    async function refreshAll() {
+      const [incRes, erpRes, polRes, metRes] = await Promise.all([
+        fetch("/incidents"),
+        fetch("/operations/erp"),
+        fetch("/operations/policies"),
+        fetch("/operations/metrics")
       ]);
-      const health = await healthRes.json();
-      const incidents = await incRes.json();
 
-      document.getElementById("kpi-total").textContent = incidents.length;
-      document.getElementById("kpi-pending").textContent = incidents.filter(i => i.status === "AWAITING_APPROVAL").length;
-      document.getElementById("kpi-auto").textContent = incidents.filter(i => i.status === "AUTO_EXECUTED").length;
-      document.getElementById("kpi-policies").textContent = health.stats.policies;
+      allIncidents = await incRes.json();
+      erpData = await erpRes.json();
+      const policies = await polRes.json();
+      const metrics = await metRes.json();
 
-      const list = document.getElementById("incidents-list");
-      if (!incidents.length) {
-        list.innerHTML = `<p class="p-6 text-sm text-slate-400">No hay incidencias registradas todavía.</p>`;
+      const pendingCount = allIncidents.filter(i => i.status === "AWAITING_APPROVAL").length;
+      document.getElementById("badge-pending").textContent = pendingCount;
+
+      renderIncidentsList();
+      if (selectedIncidentId) await selectIncident(selectedIncidentId);
+      renderErpTables();
+      renderPolicies(policies);
+      renderFinops(metrics);
+      renderPortalOrders();
+    }
+
+    function renderIncidentsList() {
+      const query = document.getElementById("search-input").value.toLowerCase();
+      const filter = document.getElementById("status-filter").value;
+
+      const filtered = allIncidents.filter(i => {
+        const matchesStatus = filter === "ALL" || i.status === filter;
+        const matchesQuery = !query ||
+          i.subject.toLowerCase().includes(query) ||
+          i.customer_email.toLowerCase().includes(query) ||
+          String(i.id) === query;
+        return matchesStatus && matchesQuery;
+      });
+
+      document.getElementById("list-counter").textContent = `${filtered.length} de ${allIncidents.length}`;
+      const container = document.getElementById("incidents-list");
+
+      if (!filtered.length) {
+        container.innerHTML = `<p class="p-6 text-xs text-slate-400 text-center">No hay incidencias que coincidan con el filtro actual.</p>`;
         return;
       }
 
-      list.innerHTML = incidents.map(inc => `
-        <div onclick="selectIncident(${inc.id})" class="p-4 hover:bg-slate-800/60 cursor-pointer transition flex items-start justify-between gap-4 ${selectedId === inc.id ? 'bg-slate-800/80' : ''}">
-          <div class="space-y-1">
-            <div class="flex items-center gap-2">
-              <span class="text-xs font-mono text-slate-500">#${inc.id}</span>
-              <span class="text-sm font-medium text-slate-100">${inc.subject}</span>
+      container.innerHTML = filtered.map(inc => {
+        const st = statusConfig[inc.status] || statusConfig.RECEIVED;
+        const isSelected = selectedIncidentId === inc.id;
+        return `
+          <div onclick="selectIncident(${inc.id})" class="p-4 cursor-pointer transition ${isSelected ? 'bg-slate-100/90' : 'hover:bg-slate-50'}">
+            <div class="flex items-start justify-between gap-3">
+              <div class="space-y-1 min-w-0">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-[11px] text-slate-400">#${inc.id}</span>
+                  <span class="text-xs font-semibold text-slate-900 truncate">${escapeHtml(inc.subject)}</span>
+                </div>
+                <p class="text-[11px] text-slate-500 truncate">${escapeHtml(inc.customer_email)}</p>
+              </div>
+              <span class="shrink-0 text-[11px] font-medium px-2 py-0.5 rounded border ${st.cls}">
+                ${st.label}
+              </span>
             </div>
-            <p class="text-xs text-slate-400">${inc.customer_email}</p>
+            <div class="mt-2.5 flex items-center justify-between text-[11px] text-slate-400">
+              <span class="font-mono">${escapeHtml(inc.source)}</span>
+              <span>Riesgo: <strong class="font-medium text-slate-700">${escapeHtml(inc.risk_level || 'N/A')}</strong></span>
+            </div>
           </div>
-          <div class="flex flex-col items-end gap-1.5 shrink-0">
-            <span class="text-[11px] px-2.5 py-0.5 rounded-full border ${statusBadges[inc.status] || statusBadges.RECEIVED}">
-              ${inc.status}
-            </span>
-            <span class="text-[11px] font-medium ${riskBadges[inc.risk_level] || 'text-slate-400'}">
-              Riesgo: ${inc.risk_level || 'N/A'}
-            </span>
-          </div>
-        </div>
-      `).join("");
-
-      if (selectedId) selectIncident(selectedId);
+        `;
+      }).join("");
     }
 
     async function selectIncident(id) {
-      selectedId = id;
+      selectedIncidentId = id;
+      renderIncidentsList();
+
       const res = await fetch(`/incidents/${id}`);
       const data = await res.json();
+      const st = statusConfig[data.status] || statusConfig.RECEIVED;
 
       const totalCost = data.audit_logs.reduce((acc, l) => acc + (l.cost_usd || 0), 0);
       const totalTokens = data.audit_logs.reduce((acc, l) => acc + (l.tokens_in || 0) + (l.tokens_out || 0), 0);
 
-      const actionButtons = data.status === "AWAITING_APPROVAL" ? `
-        <div class="pt-4 border-t border-slate-800 flex gap-3">
-          <button onclick="decideIncident(${data.id}, 'approve')" class="flex-1 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition">
-            Aprobar y Ejecutar MCP
-          </button>
-          <button onclick="decideIncident(${data.id}, 'reject')" class="flex-1 py-2.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-xs font-semibold text-rose-300 transition">
-            Rechazar Caso
-          </button>
+      const decisionSection = data.status === "AWAITING_APPROVAL" ? `
+        <div class="pt-5 border-t border-line space-y-3">
+          <p class="text-xs font-semibold text-slate-800">Intervención del Supervisor (Human-in-the-Loop)</p>
+          <input id="reviewer-note" type="text" placeholder="Nota opcional de auditoría..." class="w-full text-xs border border-slate-300 rounded-md px-3 py-2" />
+          <div class="flex gap-3">
+            <button onclick="decideIncident(${data.id}, 'approve')" class="flex-1 py-2 rounded-md bg-slate-900 hover:bg-slate-800 text-xs font-medium text-white transition">
+              Autorizar y Ejecutar Acción MCP
+            </button>
+            <button onclick="decideIncident(${data.id}, 'reject')" class="flex-1 py-2 rounded-md border border-rose-300 bg-rose-50 hover:bg-rose-100 text-xs font-medium text-rose-700 transition">
+              Rechazar Solicitud
+            </button>
+          </div>
         </div>
       ` : `
-        <div class="pt-3 border-t border-slate-800 text-xs text-slate-400">
-          <span class="font-medium text-slate-300">Resolución:</span> ${data.resolution_notes || 'Cerrado'}
+        <div class="pt-4 border-t border-line bg-slate-50 rounded-md p-3 text-xs text-slate-600">
+          <span class="font-semibold text-slate-800">Dictamen final:</span> ${escapeHtml(data.resolution_notes || 'Cerrado sin observaciones')}
         </div>
       `;
 
       document.getElementById("detail-panel").innerHTML = `
-        <div class="space-y-4">
-          <div class="flex items-start justify-between">
+        <div class="space-y-5">
+          <div class="flex items-start justify-between gap-4 border-b border-line pb-4">
             <div>
-              <span class="text-xs font-mono text-indigo-400">INCIDENCIA #${data.id} · ${data.source}</span>
-              <h3 class="font-semibold text-base mt-0.5">${data.subject}</h3>
-              <p class="text-xs text-slate-400">${data.customer_email}</p>
+              <div class="flex items-center gap-2 text-[11px] font-mono text-slate-500">
+                <span>TICKET #${data.id}</span>
+                <span>·</span>
+                <span>ORIGEN: ${escapeHtml(data.source)}</span>
+              </div>
+              <h2 class="text-base font-semibold text-slate-900 mt-1">${escapeHtml(data.subject)}</h2>
+              <p class="text-xs text-slate-500">${escapeHtml(data.customer_email)}</p>
             </div>
-            <span class="text-xs px-2.5 py-1 rounded-full border ${statusBadges[data.status]}">${data.status}</span>
-          </div>
-
-          <div class="bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-300">
-            "${data.raw_message}"
-          </div>
-
-          <div>
-            <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1">Razonamiento IA + Cortafuegos</p>
-            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-3 text-xs text-slate-300 whitespace-pre-line leading-relaxed">
-              ${data.agent_reasoning || 'Sin razonamiento'}
-            </div>
+            <span class="text-xs font-medium px-2.5 py-1 rounded border ${st.cls}">${st.label}</span>
           </div>
 
           <div>
-            <div class="flex justify-between items-center mb-1.5">
-              <p class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Traza de Auditoría MCP</p>
-              <span class="text-[11px] font-mono text-slate-400">${totalTokens} tok · $${totalCost.toFixed(6)}</span>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Mensaje Original del Cliente</p>
+            <div class="bg-slate-50 border border-slate-200 rounded-md p-3.5 text-xs text-slate-800 leading-relaxed">
+              ${escapeHtml(data.raw_message)}
             </div>
-            <div class="space-y-1.5 max-h-44 overflow-y-auto pr-1">
+          </div>
+
+          <div>
+            <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1.5">Análisis del Agente y Evaluación del Cortafuegos</p>
+            <div class="bg-white border border-slate-200 rounded-md p-3.5 text-xs text-slate-700 whitespace-pre-line leading-relaxed">
+              ${escapeHtml(data.agent_reasoning || 'Sin análisis registrado')}
+            </div>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Traza Forense de Ejecución (MCP & LLM)</p>
+              <span class="font-mono text-[11px] text-slate-500 tabular">${totalTokens} tokens · $${totalCost.toFixed(6)} USD</span>
+            </div>
+            <div class="space-y-2">
               ${data.audit_logs.map(l => `
-                <div class="bg-slate-950 border border-slate-800/80 rounded px-3 py-2 text-xs flex items-center justify-between">
-                  <div>
-                    <span class="font-mono text-indigo-400">${l.step}.</span>
-                    <span class="font-medium text-slate-200">${l.node}</span>
-                    ${l.tool ? `<span class="text-slate-400">(${l.tool})</span>` : ''}
-                    ${l.model ? `<span class="text-emerald-400">[${l.model}]</span>` : ''}
+                <details class="border border-slate-200 rounded-md bg-slate-50/50 group">
+                  <summary class="px-3 py-2 text-xs flex items-center justify-between cursor-pointer select-none">
+                    <div class="flex items-center gap-2">
+                      <span class="font-mono text-[11px] text-slate-400">0${l.step}</span>
+                      <span class="font-medium text-slate-800">${escapeHtml(l.node)}</span>
+                      ${l.tool ? `<span class="font-mono text-[11px] px-1.5 py-0.2 bg-white border border-slate-200 rounded text-slate-600">${escapeHtml(l.tool)}</span>` : ''}
+                      ${l.model ? `<span class="font-mono text-[11px] px-1.5 py-0.2 bg-indigo-50 border border-indigo-200 rounded text-indigo-700">${escapeHtml(l.model)}</span>` : ''}
+                    </div>
+                    <span class="font-mono text-[11px] text-slate-400 tabular">${l.latency_ms} ms</span>
+                  </summary>
+                  <div class="px-3 pb-3 pt-1 border-t border-slate-200/70 text-[11px] font-mono text-slate-600 overflow-x-auto">
+                    <pre class="whitespace-pre-wrap">${escapeHtml(JSON.stringify(l.output, null, 2))}</pre>
                   </div>
-                  <span class="font-mono text-[11px] text-slate-500">${l.latency_ms}ms</span>
-                </div>
+                </details>
               `).join("")}
             </div>
           </div>
+
+          ${decisionSection}
         </div>
-        ${actionButtons}
       `;
     }
 
     async function decideIncident(id, action) {
+      const noteInput = document.getElementById("reviewer-note");
+      const customNote = noteInput ? noteInput.value.trim() : "";
       await fetch(`/incidents/${id}/${action}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           reviewer: "Supervisor Operaciones",
-          notes: action === "approve" ? "Aprobado manualmente desde el Panel AegisOps." : "Rechazado tras revisión de riesgo."
+          notes: customNote || (action === "approve" ? "Autorizado tras verificación manual." : "Denegado por incumplimiento de política.")
         })
       });
-      await loadDashboard();
+      await refreshAll();
     }
 
-    function openSimulator() { document.getElementById("sim-modal").classList.remove("hidden"); }
-    function closeSimulator() { document.getElementById("sim-modal").classList.add("hidden"); }
+    function renderErpTables() {
+      document.getElementById("erp-customers-body").innerHTML = erpData.customers.map(c => `
+        <tr class="hover:bg-slate-50/80">
+          <td class="py-2.5 px-4 font-mono text-slate-500">${c.id}</td>
+          <td class="py-2.5 px-4 font-medium text-slate-900">${escapeHtml(c.full_name)}</td>
+          <td class="py-2.5 px-4 text-slate-600">${escapeHtml(c.email)}</td>
+          <td class="py-2.5 px-4"><span class="font-mono text-[11px] px-2 py-0.5 rounded bg-slate-100 border border-slate-200">${escapeHtml(c.tier)}</span></td>
+          <td class="py-2.5 px-4 font-mono tabular">${c.risk_score.toFixed(2)}</td>
+        </tr>
+      `).join("");
 
-    async function submitIncident() {
-      const btn = document.getElementById("sim-submit");
+      document.getElementById("erp-orders-body").innerHTML = erpData.orders.map(o => {
+        const st = orderStatusConfig[o.status] || { label: o.status, cls: "bg-slate-100 text-slate-700 border-slate-200" };
+        return `
+          <tr class="hover:bg-slate-50/80">
+            <td class="py-2.5 px-4 font-mono font-medium text-slate-900">${escapeHtml(o.order_number)}</td>
+            <td class="py-2.5 px-4 text-slate-700">${escapeHtml(o.customer_name)}</td>
+            <td class="py-2.5 px-4 text-slate-600">${escapeHtml(o.items_summary)}</td>
+            <td class="py-2.5 px-4 font-mono tabular">${o.total_amount_eur.toFixed(2)} EUR</td>
+            <td class="py-2.5 px-4 text-slate-600">${escapeHtml(o.shipping_address)}</td>
+            <td class="py-2.5 px-4"><span class="text-[11px] font-medium px-2 py-0.5 rounded border ${st.cls}">${st.label}</span></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function resetDemoOrders() {
+      await fetch("/operations/reset-demo", { method: "POST" });
+      await refreshAll();
+    }
+
+    function renderPolicies(policies) {
+      document.getElementById("policies-list").innerHTML = policies.map(p => `
+        <div class="bg-white border border-line rounded-lg p-4 space-y-1.5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-semibold text-slate-900">${escapeHtml(p.title)}</h3>
+            <span class="font-mono text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200">${escapeHtml(p.category)}</span>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(p.content)}</p>
+        </div>
+      `).join("");
+    }
+
+    async function testRagSearch() {
+      const q = document.getElementById("rag-query").value.trim();
+      if (!q) return;
+      const res = await fetch(`/policies/search?q=${encodeURIComponent(q)}&limit=3`);
+      const data = await res.json();
+      document.getElementById("rag-results").innerHTML = data.results.map(r => `
+        <div class="p-2.5 rounded border border-slate-200 bg-slate-50 text-xs space-y-1">
+          <div class="flex justify-between font-medium text-slate-800">
+            <span>${escapeHtml(r.title)}</span>
+            <span class="font-mono text-[11px] text-indigo-600">Similitud: ${(r.similarity * 100).toFixed(1)}%</span>
+          </div>
+          <p class="text-[11px] text-slate-600">${escapeHtml(r.content)}</p>
+        </div>
+      `).join("");
+    }
+
+    async function createPolicy() {
+      const title = document.getElementById("pol-title").value.trim();
+      const category = document.getElementById("pol-category").value;
+      const content = document.getElementById("pol-content").value.trim();
+      if (!title || !content) return;
+
+      await fetch("/operations/policies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, category, content })
+      });
+      document.getElementById("pol-title").value = "";
+      document.getElementById("pol-content").value = "";
+      await refreshAll();
+    }
+
+    function renderFinops(m) {
+      document.getElementById("finops-kpis").innerHTML = `
+        <div class="bg-white border border-line rounded-lg p-4">
+          <p class="text-[11px] font-medium text-slate-500">Tasa de Automatización</p>
+          <p class="text-2xl font-semibold text-slate-900 mt-1 tabular">${m.automation_rate_pct}%</p>
+          <p class="text-[11px] text-slate-400 mt-1">${m.auto_executed} de ${m.total_incidents} tickets sin intervención</p>
+        </div>
+        <div class="bg-white border border-line rounded-lg p-4">
+          <p class="text-[11px] font-medium text-slate-500">Latencia Media Inferencia</p>
+          <p class="text-2xl font-semibold text-slate-900 mt-1 tabular">${m.avg_llm_latency_ms} ms</p>
+          <p class="text-[11px] text-slate-400 mt-1">Tiempo medio de razonamiento LLM</p>
+        </div>
+        <div class="bg-white border border-line rounded-lg p-4">
+          <p class="text-[11px] font-medium text-slate-500">Volumen de Tokens</p>
+          <p class="text-2xl font-semibold text-slate-900 mt-1 tabular">${(m.total_tokens_in + m.total_tokens_out).toLocaleString()}</p>
+          <p class="text-[11px] text-slate-400 mt-1">${m.total_tokens_in} entrada / ${m.total_tokens_out} salida</p>
+        </div>
+        <div class="bg-white border border-line rounded-lg p-4">
+          <p class="text-[11px] font-medium text-slate-500">Gasto Acumulado IA</p>
+          <p class="text-2xl font-semibold text-slate-900 mt-1 tabular">$${m.total_cost_usd.toFixed(5)}</p>
+          <p class="text-[11px] text-slate-400 mt-1">Coste auditado en USD</p>
+        </div>
+      `;
+
+      const total = Math.max(m.total_incidents, 1);
+      const rows = [
+        { label: "Auto-ejecutadas por IA", count: m.auto_executed, color: "bg-emerald-600" },
+        { label: "Aprobadas por Supervisor", count: m.approved_executed, color: "bg-sky-600" },
+        { label: "Pendientes de Revisión", count: m.awaiting_approval, color: "bg-amber-500" },
+        { label: "Rechazadas", count: m.rejected, color: "bg-rose-600" }
+      ];
+      document.getElementById("finops-resolution-bars").innerHTML = rows.map(r => {
+        const pct = Math.round((r.count / total) * 100);
+        return `
+          <div class="space-y-1">
+            <div class="flex justify-between text-slate-700">
+              <span>${r.label}</span>
+              <span class="font-mono tabular">${r.count} (${pct}%)</span>
+            </div>
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div class="h-full ${r.color}" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      const models = Object.entries(m.models_breakdown);
+      document.getElementById("finops-models-list").innerHTML = models.length
+        ? models.map(([name, count]) => `
+            <div class="flex items-center justify-between p-2.5 rounded border border-slate-200 bg-slate-50">
+              <span class="font-mono text-slate-800">${escapeHtml(name)}</span>
+              <span class="font-mono text-slate-500 tabular">${count} ejecuciones</span>
+            </div>
+          `).join("")
+        : `<p class="text-slate-400">Aún no hay ejecuciones LLM registradas.</p>`;
+    }
+
+    // --- PORTAL DE CLIENTE ---
+    function renderPortalOrders() {
+      const email = document.getElementById("portal-customer-select").value;
+      const orders = erpData.orders.filter(o => o.customer_email === email);
+      const container = document.getElementById("portal-orders-list");
+
+      container.innerHTML = orders.map(o => {
+        const st = orderStatusConfig[o.status] || { label: o.status, cls: "bg-slate-100 text-slate-700 border-slate-200" };
+        return `
+          <div class="bg-white border border-line rounded-xl p-5 flex flex-col justify-between space-y-4">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs font-semibold text-slate-900">${escapeHtml(o.order_number)}</span>
+                <span class="text-[11px] font-medium px-2.5 py-0.5 rounded border ${st.cls}">${st.label}</span>
+              </div>
+              <p class="text-sm font-medium text-slate-800">${escapeHtml(o.items_summary)}</p>
+              <p class="text-xs text-slate-500">Entrega en: ${escapeHtml(o.shipping_address)}</p>
+            </div>
+            <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+              <span class="font-mono text-sm font-semibold text-slate-900 tabular">${o.total_amount_eur.toFixed(2)} EUR</span>
+              <button onclick="openPortalModal('${escapeHtml(o.order_number)}', ${o.total_amount_eur})" class="text-xs font-medium px-3 py-1.5 rounded-md border border-slate-300 hover:bg-slate-50 text-slate-800 transition">
+                Solicitar ayuda o devolución
+              </button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function openPortalModal(orderNumber, amount) {
+      document.getElementById("portal-modal-order").textContent = `Referencia: ${orderNumber} · Importe: ${amount.toFixed(2)} EUR`;
+      document.getElementById("portal-subject").value = `Incidencia con pedido ${orderNumber}`;
+      document.getElementById("portal-message").value = `Hola, solicito el reembolso de ${amount.toFixed(2)} euros correspondiente a mi pedido ${orderNumber} porque ha llegado defectuoso.`;
+      document.getElementById("portal-modal").classList.remove("hidden");
+    }
+
+    function closePortalModal() {
+      document.getElementById("portal-modal").classList.add("hidden");
+    }
+
+    async function submitPortalTicket() {
+      const btn = document.getElementById("portal-submit-btn");
       btn.disabled = true;
-      btn.textContent = "Analizando con IA...";
+      btn.textContent = "Procesando solicitud...";
       try {
-        const res = await fetch("/incidents/ingest", {
+        const res = await fetch("/operations/portal-ticket", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-Webhook-Secret": document.getElementById("sim-secret").value
-          },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            customer_email: document.getElementById("sim-email").value,
-            subject: document.getElementById("sim-subject").value,
-            raw_message: document.getElementById("sim-message").value,
-            source: "DASHBOARD_SIMULATOR"
+            customer_email: document.getElementById("portal-customer-select").value,
+            subject: document.getElementById("portal-subject").value,
+            raw_message: document.getElementById("portal-message").value
           })
         });
-        const created = await res.json();
-        closeSimulator();
-        selectedId = created.incident_id;
-        await loadDashboard();
+        const data = await res.json();
+        closePortalModal();
+        selectedIncidentId = data.incident_id;
+
+        const fb = document.getElementById("portal-feedback");
+        fb.classList.remove("hidden");
+        document.getElementById("portal-feedback-title").textContent = `Solicitud #${data.incident_id} recibida (${data.status})`;
+        document.getElementById("portal-feedback-desc").textContent = data.resolution_notes
+          ? data.resolution_notes
+          : "Tu solicitud ha sido escalada a un agente especialista para revisión manual.";
+
+        await refreshAll();
       } finally {
         btn.disabled = false;
-        btn.textContent = "Ejecutar Agente IA";
+        btn.textContent = "Enviar a Atención al Cliente";
       }
     }
 
-    loadDashboard();
+    refreshAll();
   </script>
 </body>
 </html>

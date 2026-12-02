@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.incidents import router as incidents_router
+from app.api.operations import router as operations_router
 from app.core.config import settings
 from app.db.models import Customer, Incident, Order, PolicyDocument
 from app.db.seed import seed_initial_data
@@ -42,6 +43,7 @@ app.add_middleware(
 )
 
 app.include_router(incidents_router)
+app.include_router(operations_router)
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
