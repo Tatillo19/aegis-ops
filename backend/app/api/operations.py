@@ -129,6 +129,15 @@ async def create_policy(
     }
 
 
+
+@router.post("/policies/reindex")
+async def reindex_policies_endpoint(
+    db: AsyncSession = Depends(get_db),
+    _: User = Depends(require_roles(UserRole.ADMIN)),
+):
+    return await rag.reindex_all_policies(db)
+
+
 @router.get("/metrics")
 async def get_finops_metrics(db: AsyncSession = Depends(get_db)):
     inc_res = await db.execute(select(Incident))

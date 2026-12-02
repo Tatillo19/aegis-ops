@@ -73,3 +73,25 @@ async def test_auth_login_and_rbac_enforcement():
             headers={"Authorization": f"Bearer {token}"},
         )
         assert forbidden_action.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_admin_can_reindex_rag_policies():
+    """Verifica que el rol ADMIN puede re-indexar los vectores RAG en pgvector."""
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        login_res = await client.post(
+            "/auth/login",
+            json={"email": "admin@aegisops.io", "password": "Admin1234!"},
+        )
+        assert login_res.status_code == 200
+        token = login_res.json()["access_token"]
+
+        reindex_res = await client.post(
+            "/operations/policies/reindex",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert reindex_res.status_code == 200
+        body = reindex_res.json()
+        assert body["reindexed_count"] >= 4
+        assert "embedding_engine" in body

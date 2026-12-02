@@ -248,9 +248,17 @@
 
       <!-- PESTAÑA 3: POLÍTICAS Y MOTOR RAG -->
       <section id="tab-policies" class="hidden space-y-6">
-        <div>
-          <h1 class="text-lg font-semibold tracking-tight text-slate-900">Estudio de Políticas y Motor Vectorial RAG</h1>
-          <p class="text-xs text-slate-500">Gestiona la base normativa en pgvector y verifica la recuperación semántica en tiempo real.</p>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h1 class="text-lg font-semibold tracking-tight text-slate-900">Estudio de Pol?ticas y Motor Vectorial RAG</h1>
+            <p class="text-xs text-slate-500">Gestiona la base normativa en pgvector y verifica la recuperaci?n sem?ntica en tiempo real.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="rag-engine-badge" class="font-mono text-[11px] px-2.5 py-1 rounded bg-slate-100 text-slate-600 border border-slate-200">pgvector 768d</span>
+            <button onclick="reindexPolicies()" class="text-xs font-medium px-3 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition">
+              Re-indexar vectores (ADMIN)
+            </button>
+          </div>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -709,6 +717,18 @@
           <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(p.content)}</p>
         </div>
       `).join("");
+    }
+
+    async function reindexPolicies() {
+      if (!localStorage.getItem("aegis_jwt")) { openAuthModal(); return; }
+      const res = await fetch("/operations/policies/reindex", { method: "POST", headers: getAuthHeaders() });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.detail || "Solo el rol ADMIN puede re-indexar vectores.");
+        return;
+      }
+      document.getElementById("rag-engine-badge").textContent = `${data.embedding_engine} (${data.reindexed_count} docs)`;
+      await refreshAll();
     }
 
     async function testRagSearch() {
